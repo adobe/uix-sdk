@@ -285,6 +285,26 @@ async function start() {
 }
 ```
 
+### Host method errors
+
+A call on `guest.host` rejects with the error the host method threw, and the
+method is called once. The one exception is a method the host has not provided
+yet, which can happen while the host is still starting: the guest calls it again
+every 500ms. If it is still missing after 10 seconds, the call rejects with a
+`HostMethodNotProvidedError`:
+
+```js
+import { HostMethodNotProvidedError } from "@adobe/uix-guest";
+
+try {
+  await guest.host.router.navigateToSearch({ tags });
+} catch (e) {
+  if (e instanceof HostMethodNotProvidedError) {
+    // this host has no router.navigateToSearch
+  }
+}
+```
+
 ## Development
 
 ### Code Review

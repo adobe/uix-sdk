@@ -22,7 +22,11 @@ import type {
   UIHostMethods,
   GuestMetadata,
 } from "@adobe/uix-core";
-import { Emitter, connectIframe } from "@adobe/uix-core";
+import {
+  Emitter,
+  connectIframe,
+  HOST_METHOD_NOT_PROVIDED,
+} from "@adobe/uix-core";
 import { normalizeIframe } from "./dom-utils";
 import { compareVersions } from "./utils/comparePackagesVersions";
 
@@ -445,6 +449,20 @@ export class Port<GuestApi = unknown>
     }
   }
 
+  // Rejects with a plain object, since structured clone keeps neither the class
+  // nor the extra properties of an Error. The Guest retries on this code.
+  private assertProvided(
+    condition: boolean,
+    errorMessage: () => string
+  ): asserts condition {
+    if (!condition) {
+      throw {
+        code: HOST_METHOD_NOT_PROVIDED,
+        message: `Error in guest extension "${this.id}": ${errorMessage()}`,
+      };
+    }
+  }
+
   private assertReady() {
     this.assert(this.isReady(), () => "Attempted to interact before loaded");
   }
@@ -562,7 +580,7 @@ export class Port<GuestApi = unknown>
   ): VirtualApi {
     const dots = (level: number) => `host.${path.slice(0, level).join(".")}`;
     const methodCallee = path.reduce((current, prop, level) => {
-      this.assert(
+      this.assertProvided(
         Reflect.has(current, prop),
         () => `${dots(level)} has no property "${prop}"`
       );
@@ -576,11 +594,10 @@ export class Port<GuestApi = unknown>
       );
       return next as VirtualApi;
     }, methodSource);
-    this.assert(
-      typeof methodCallee[name] === "function" &&
-        Reflect.has(methodCallee, name),
-      () => `"${dots(path.length - 1)}.${name}" is not a function`
-    );
+    const notAFunction = () =>
+      `"${dots(path.length - 1)}.${name}" is not a function`;
+    this.assertProvided(Reflect.has(methodCallee, name), notAFunction);
+    this.assert(typeof methodCallee[name] === "function", notAFunction);
     return methodCallee;
   }
 

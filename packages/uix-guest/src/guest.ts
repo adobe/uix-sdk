@@ -26,9 +26,16 @@ import {
   makeNamespaceProxy,
   connectParentWindow,
   timeoutPromise,
+  toHostMethodNotProvidedError,
   quietConsole,
+  wait,
 } from "@adobe/uix-core";
 import { debugGuest } from "./debug-guest.js";
+
+// How long a call to a host method may take, including retries
+const HOST_CALL_TIMEOUT_MS = 10000;
+// How long to wait for the host to provide a method before calling it again
+const HOST_CALL_RETRY_MS = 500;
 
 /**
  * @public
@@ -200,13 +207,15 @@ export class Guest<
     async (address) => {
       await this.hostConnectionPromise;
       try {
+        const invoker = this.hostConnection.getRemoteApi().invokeHostMethod;
         const result = await timeoutPromise(
           () => `Calling ${formatHostMethodAddress(address)}`,
           this.invokeAwaiter(
-            this.hostConnection.getRemoteApi().invokeHostMethod,
-            address
+            invoker,
+            address,
+            Date.now() + HOST_CALL_TIMEOUT_MS
           ),
-          10000
+          HOST_CALL_TIMEOUT_MS
         );
         return result;
       } catch (e) {
@@ -219,41 +228,29 @@ export class Guest<
   );
 
   /**
-   * @internal
-   */
-  private async invokeChecker<T>(
-    invoker: RemoteMethodInvoker<unknown>,
-    address: HostMethodAddress<unknown[]>
-  ): Promise<unknown> {
-    try {
-      const res = await invoker(address);
-      return new Promise((resolve) => resolve(res));
-    } catch (e) {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      return this.invokeChecker(invoker, address);
-    }
-  }
-
-  /**
+   * Call a host method, calling it again only while the host has not provided
+   * it yet and there is time left before the deadline.
+   *
    * @internal
    */
   private async invokeAwaiter(
     invoker: RemoteMethodInvoker<unknown>,
-    address: HostMethodAddress<unknown[]>
-  ): Promise<any> {
-    const final = setTimeout(() => {
-      return new Promise((resolve, reject) =>
-        reject(`${address} doesn't exist`)
-      );
-    }, 20000);
-    const res = await this.invokeChecker(invoker, address);
-    return new Promise((resolve) => {
-      clearTimeout(final);
-      return resolve(res);
-    }).catch((e) => {
-      clearTimeout(final);
-      return e;
-    });
+    address: HostMethodAddress<unknown[]>,
+    deadline: number
+  ): Promise<unknown> {
+    try {
+      return await invoker(address);
+    } catch (e) {
+      const notProvided = toHostMethodNotProvidedError(e);
+      if (!notProvided) {
+        throw e;
+      }
+      if (Date.now() + HOST_CALL_RETRY_MS >= deadline) {
+        throw notProvided;
+      }
+      await wait(HOST_CALL_RETRY_MS);
+      return this.invokeAwaiter(invoker, address, deadline);
+    }
   }
   private timeout = 20000;
   protected hostConnectionPromise: Promise<CrossRealmObject<HostConnection>>;
