@@ -95,6 +95,24 @@ export interface GuestConfig {
    * Time out and stop trying to reach the host after this many milliseconds
    */
   timeout?: number;
+  /**
+   * Pass rejections from host API calls straight through to the caller,
+   * without retrying.
+   *
+   * @remarks By default, when a call on {@link Guest.host} rejects, the Guest
+   * waits 500ms and invokes the host method again, until it succeeds. This
+   * hides application errors (such as a validation error thrown by the host
+   * method) and can run the host method, and its side effects, many times.
+   *
+   * When `true`, each call on {@link Guest.host} invokes the host method
+   * exactly once, and a rejection is propagated to the caller as is. This
+   * disables retries for all invocation failures, including transport errors
+   * and calls made before the host has provided the method. The 10 second
+   * call timeout and the initial connection handshake are not affected.
+   *
+   * @defaultValue false
+   */
+  transparentError?: boolean;
 }
 
 /**
@@ -180,6 +198,7 @@ export class Guest<
     if (typeof config.timeout === "number") {
       this.timeout = config.timeout;
     }
+    this.transparentError = config.transparentError === true;
     if (config.debug) {
       this.logger = debugGuest(this);
     }
@@ -200,12 +219,12 @@ export class Guest<
     async (address) => {
       await this.hostConnectionPromise;
       try {
+        const invoker = this.hostConnection.getRemoteApi().invokeHostMethod;
         const result = await timeoutPromise(
           () => `Calling ${formatHostMethodAddress(address)}`,
-          this.invokeAwaiter(
-            this.hostConnection.getRemoteApi().invokeHostMethod,
-            address
-          ),
+          this.transparentError
+            ? invoker(address)
+            : this.invokeAwaiter(invoker, address),
           10000
         );
         return result;
@@ -256,6 +275,7 @@ export class Guest<
     });
   }
   private timeout = 20000;
+  private transparentError = false;
   protected hostConnectionPromise: Promise<CrossRealmObject<HostConnection>>;
   protected hostConnection!: CrossRealmObject<HostConnection>;
   /** @internal */

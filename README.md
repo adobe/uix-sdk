@@ -285,6 +285,25 @@ async function start() {
 }
 ```
 
+#### Host API errors
+
+By default, if a method called on `guest.host` rejects, the guest waits 500ms
+and calls it again until it succeeds. To get the host's error back from the
+first call instead, pass `transparentError: true` to `register()` or
+`attach()`:
+
+```js
+const guestUI = await attach({ id: "creative-cloud-ext", transparentError: true });
+try {
+  await guestUI.host.router.navigateToSearch({ tags });
+} catch (e) {
+  // e is the error the host method threw; the method ran exactly once
+}
+```
+
+This turns off retries for every failed call, including transport errors and
+calls made before the host has provided the method.
+
 ## Development
 
 ### Code Review

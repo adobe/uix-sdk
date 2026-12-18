@@ -31,6 +31,11 @@ const jestConfig = {
         "<rootDir>/packages/uix-core/src/__helpers__/jest.messagechannel.cjs",
       ],
     }),
+    sdkProject("guest", {
+      moduleNameMapper: {
+        "^(\\.{1,2}/.*)\\.js$": "$1",
+      },
+    }),
     sdkProject("host", {}),
     sdkProject("host-react", {
       testMatch: [
