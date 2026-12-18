@@ -78,6 +78,10 @@ import { GuestUI } from "./guest-ui.js";
 import { GuestServer } from "./guest-server.js";
 import { GuestApis, GuestMetadata, HostMethodAddress } from "@adobe/uix-core";
 export type { AppConnection } from "./guest";
+export {
+  HOST_METHOD_NOT_PROVIDED,
+  HostMethodNotProvidedError,
+} from "@adobe/uix-core";
 /**
  * {@inheritdoc GuestConfig}
  * @public

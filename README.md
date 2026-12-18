@@ -285,24 +285,25 @@ async function start() {
 }
 ```
 
-#### Host API errors
+### Host method errors
 
-By default, if a method called on `guest.host` rejects, the guest waits 500ms
-and calls it again until it succeeds. To get the host's error back from the
-first call instead, pass `transparentError: true` to `register()` or
-`attach()`:
+A call on `guest.host` rejects with the error the host method threw, and the
+method is called once. The one exception is a method the host has not provided
+yet, which can happen while the host is still starting: the guest calls it again
+every 500ms. If it is still missing after 10 seconds, the call rejects with a
+`HostMethodNotProvidedError`:
 
 ```js
-const guestUI = await attach({ id: "creative-cloud-ext", transparentError: true });
+import { HostMethodNotProvidedError } from "@adobe/uix-guest";
+
 try {
-  await guestUI.host.router.navigateToSearch({ tags });
+  await guest.host.router.navigateToSearch({ tags });
 } catch (e) {
-  // e is the error the host method threw; the method ran exactly once
+  if (e instanceof HostMethodNotProvidedError) {
+    // this host has no router.navigateToSearch
+  }
 }
 ```
-
-This turns off retries for every failed call, including transport errors and
-calls made before the host has provided the method.
 
 ## Development
 

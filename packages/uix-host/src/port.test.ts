@@ -1,6 +1,10 @@
 import { Port } from "./port";
 import type { CrossRealmObject, Emits } from "@adobe/uix-core";
-import { Emitter } from "@adobe/uix-core";
+import {
+  Emitter,
+  HOST_METHOD_NOT_PROVIDED,
+  toHostMethodNotProvidedError,
+} from "@adobe/uix-core";
 
 // Mock connectIframe from uix-core
 jest.mock("@adobe/uix-core", () => {
@@ -136,6 +140,65 @@ describe("Port", () => {
       await expect(loadPromise).rejects.toThrow(
         "did not send ready message within 5000ms"
       );
+    });
+  });
+
+  describe("host methods which are not provided", () => {
+    async function getInvoker() {
+      createMockConnectIframe("1.0.1");
+      const { port } = createPort();
+      const loadPromise = port.load();
+      await jest.runAllTimersAsync();
+      await loadPromise;
+      const api = mockConnectIframe.mock.calls[0][2] as unknown as {
+        invokeHostMethod(address: unknown): unknown;
+      };
+      return { port, invoke: api.invokeHostMethod };
+    }
+
+    function thrownBy(fn: () => unknown): any {
+      try {
+        fn();
+      } catch (e) {
+        return e;
+      }
+      throw new Error("expected a throw");
+    }
+
+    it.each([
+      ["namespace", ["missing"], "method"],
+      ["nested namespace", ["router", "missing"], "method"],
+      ["method", ["router"], "missing"],
+    ])("rejects a missing %s with the typed code", async (_l, path, name) => {
+      const { port, invoke } = await getInvoker();
+      port.provide({ router: { go: jest.fn() } });
+
+      const error = thrownBy(() => invoke({ path, name, args: [] }));
+
+      expect(error.code).toBe(HOST_METHOD_NOT_PROVIDED);
+      // guests also recognise the message alone, as older hosts send it
+      expect(
+        toHostMethodNotProvidedError(new Error(error.message))
+      ).toBeDefined();
+    });
+
+    it("leaves other failures as they are", async () => {
+      const { port, invoke } = await getInvoker();
+      const hostError = new Error("Invalid tags");
+      port.provide({
+        router: {
+          go: () => {
+            throw hostError;
+          },
+        },
+      });
+
+      expect(
+        thrownBy(() => invoke({ path: ["router"], name: "go", args: [] }))
+      ).toBe(hostError);
+      expect(
+        thrownBy(() => invoke({ path: [], name: "go", args: [] })).code
+      ).toBeUndefined();
     });
   });
 });

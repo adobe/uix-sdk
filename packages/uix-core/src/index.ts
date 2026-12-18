@@ -18,6 +18,7 @@ governing permissions and limitations under the License.
 export * from "./debug-emitter";
 export * from "./debuglog";
 export * from "./emitter";
+export * from "./host-method-error";
 export * from "./namespace-proxy";
 export * from "./types";
 export * from "./cross-realm-object";
